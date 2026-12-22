@@ -1,4 +1,5 @@
 const pool = require('../config/db');
+const { analyzeTaskText } = require('../services/pythonClient');
 
 const STATUSES = ['new', 'in_progress', 'done'];
 const PRIORITIES = ['low', 'medium', 'high'];
@@ -27,11 +28,18 @@ async function createTask(req, res) {
       return res.status(400).json({ error: 'Поле title обязательно' });
     }
 
+    const cleanTitle = String(title).trim();
+    const cleanDescription = description ? String(description) : '';
+
+    const analysis = await analyzeTaskText(`${cleanTitle} ${cleanDescription}`);
+    const priority = PRIORITIES.includes(analysis.priority) ? analysis.priority : 'medium';
+    const category = analysis.category || 'general';
+
     const result = await pool.query(
       `INSERT INTO tasks (user_id, title, description, priority, category)
-       VALUES ($1, $2, $3, 'medium', 'general')
+       VALUES ($1, $2, $3, $4, $5)
        RETURNING id, title, description, status, priority, category, created_at`,
-      [req.user.id, String(title).trim(), description ? String(description) : '']
+      [req.user.id, cleanTitle, cleanDescription, priority, category]
     );
 
     res.status(201).json(result.rows[0]);
